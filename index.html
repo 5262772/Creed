@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Camera + Location Demo</title>
+  <style>
+    body { font-family: Arial, sans-serif; padding: 18px; max-width:720px; margin:auto; }
+    #video, #photo { width:100%; max-height:480px; object-fit:cover; border-radius:8px; }
+    .controls { margin:12px 0; display:flex; gap:8px; flex-wrap:wrap; }
+    button { padding:8px 12px; border-radius:6px; border:1px solid #ccc; background:#f7f7f7; cursor:pointer; }
+    .note { font-size:0.9rem; color:#555; margin-top:8px; }
+    .info { background:#f3f3f3; padding:10px; border-radius:6px; margin-top:12px; white-space:pre-wrap; }
+  </style>
+</head>
+<body>
+  <h2>Camera + Location (Demo)</h2>
+  <p>Is page pe aane par browser aap se <strong>camera</strong> aur <strong>location</strong> permissions maangega. Dono allow karne ke baad aap photo capture kar sakte hain aur location details dekhenge.</p>
+
+  <div id="camera-area">
+    <video id="video" autoplay playsinline></video>
+    <canvas id="canvas" style="display:none"></canvas>
+    <img id="photo" alt="Captured photo will appear here" style="display:none" />
+    <div class="controls">
+      <button id="startBtn">Start Camera</button>
+      <button id="snapBtn" disabled>Take Photo</button>
+      <button id="stopBtn" disabled>Stop Camera</button>
+      <button id="locBtn">Get Location Now</button>
+    </div>
+    <div class="note">Tip: Mobile pe "Start Camera" press karne par aapko camera permission pop-up aayega. Location bhi allow karein.</div>
+  </div>
+
+  <h3>Location & Metadata</h3>
+  <div id="locationInfo" class="info">No location yet.</div>
+
+<script>
+(async function(){
+  const startBtn = document.getElementById('startBtn');
+  const snapBtn  = document.getElementById('snapBtn');
+  const stopBtn  = document.getElementById('stopBtn');
+  const locBtn   = document.getElementById('locBtn');
+  const video    = document.getElementById('video');
+  const canvas   = document.getElementById('canvas');
+  const photo    = document.getElementById('photo');
+  const locInfo  = document.getElementById('locationInfo');
+
+  let stream = null;
+
+  async function startCamera(){
+    try{
+      // request camera (prefer rear on mobile if available)
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio:false });
+      video.srcObject = stream;
+      snapBtn.disabled = false;
+      stopBtn.disabled = false;
+      startBtn.disabled = true;
+    }catch(err){
+      alert('Camera access failed: ' + err.message);
+    }
+  }
+
+  function stopCamera(){
+    if(stream){
+      stream.getTracks().forEach(t=>t.stop());
+      stream = null;
+    }
+    video.srcObject = null;
+    snapBtn.disabled = true;
+    stopBtn.disabled = true;
+    startBtn.disabled = false;
+  }
+
+  function takeSnapshot(){
+    const w = video.videoWidth || 640;
+    const h = video.videoHeight || 480;
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(video, 0, 0, w, h);
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+    photo.src = dataUrl;
+    photo.style.display = 'block';
+    // optionally you can send dataUrl to server via fetch here
+  }
+
+  async function getLocation(){
+    if(!navigator.geolocation){
+      locInfo.textContent = 'Geolocation API not supported by this browser.';
+      return;
+    }
+    locInfo.textContent = 'Getting location…';
+    navigator.geolocation.getCurrentPosition(success, error, { enableHighAccuracy:true, timeout:10000, maximumAge:0 });
+
+    function success(pos){
+      const c = pos.coords;
+      const t = new Date(pos.timestamp);
+      locInfo.textContent = [
+        `Latitude: ${c.latitude}`,
+        `Longitude: ${c.longitude}`,
+        `Accuracy (meters): ${c.accuracy}`,
+        c.altitude !== null ? `Altitude: ${c.altitude}` : '',
+        `Heading: ${c.heading !== null ? c.heading : 'N/A'}`,
+        `Speed: ${c.speed !== null ? c.speed : 'N/A'}`,
+        `Timestamp: ${t.toLocaleString()}`
+      ].filter(Boolean).join('\n');
+      // Optionally reverse-geocode here using an API (requires API key)
+    }
+
+    function error(err){
+      locInfo.textContent = 'Location error: ' + err.message;
+    }
+  }
+
+  // Wire buttons
+  startBtn.addEventListener('click', startCamera);
+  stopBtn.addEventListener('click', stopCamera);
+  snapBtn.addEventListener('click', takeSnapshot);
+  locBtn.addEventListener('click', getLocation);
+
+  // Auto-run: try to ask for permissions right away (optional)
+  // If you want permission prompt immediately on load, uncomment below:
+  // startCamera().catch(()=>{});
+  // getLocation();
+
+  // Clean up when page unloads
+  window.addEventListener('beforeunload', stopCamera);
+})();
+</script>
+</body>
+</html>
